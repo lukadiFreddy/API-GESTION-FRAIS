@@ -6,5 +6,6 @@ use Illuminate\Database\Eloquent\Model;
 class AnneeAcademique extends Model
 {
     protected $guarded = [];
+    protected $casts = ['active' => 'boolean'];
     protected $table = 'annees_academiques';
 }
