@@ -15,8 +15,10 @@ Route::middleware('auth:sanctum')->group(function () {
 
     Route::apiResource('etudiants', EtudiantController::class)->except('destroy');
     Route::post('etudiants/{etudiant}/inscriptions', [EtudiantController::class, 'inscrire']);
+    Route::post('etudiants/{etudiant}/photo', [CarteController::class, 'photo']);
     Route::post('etudiants/{etudiant}/carte', [CarteController::class, 'store']);
     Route::post('etudiants/{etudiant}/pin', [CarteController::class, 'pin']);
+    Route::get('etudiants/{etudiant}/carte.pdf', [CarteController::class, 'pdf']);
     Route::post('paiements', [PaiementController::class, 'store']);
 
     Route::middleware(Admin::class)->group(function () {

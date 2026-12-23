@@ -5,7 +5,7 @@ use App\Http\Controllers\Controller;
 use App\Models\{Carte, Etudiant};
 use App\Services\{CarteService, PaiementService};
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\{Hash, RateLimiter};
+use Illuminate\Support\Facades\{Hash, RateLimiter, Storage};
 
 class CarteController extends Controller
 {
@@ -24,6 +24,27 @@ class CarteController extends Controller
         abort_unless($etudiant->cartes()->where('active', true)->exists(), 422, "Cet étudiant n'a pas encore de carte.");
 
         return ['pin' => $service->nouveauPin($etudiant)];
+    }
+
+    public function pdf(Etudiant $etudiant, CarteService $service)
+    {
+        return response($service->pdf($etudiant), 200, [
+            'Content-Type' => 'application/pdf',
+            'Content-Disposition' => 'inline; filename="carte-'.$etudiant->matricule.'.pdf"',
+        ]);
+    }
+
+    public function photo(Request $r, Etudiant $etudiant)
+    {
+        $r->validate(['photo' => 'required|image|mimes:jpg|max:2048']);
+
+        $ancienne = $etudiant->photo;
+        $etudiant->update(['photo' => $r->file('photo')->store('photos', 'local')]);
+        if ($ancienne) {
+            Storage::disk('local')->delete($ancienne);
+        }
+
+        return $etudiant;
     }
 
     /** Page ouverte par le QR code : l'étudiant donne son PIN et consulte, sans rien modifier. */
