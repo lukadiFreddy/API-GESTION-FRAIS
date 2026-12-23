@@ -34,6 +34,16 @@ class AdminController extends Controller
         });
     }
 
+    /** Les nouveaux étudiants sont inscrits dans l'année active : il n'y en a qu'une à la fois. */
+    public function activerAnnee(AnneeAcademique $annee)
+    {
+        DB::transaction(function () use ($annee) {
+            AnneeAcademique::whereKeyNot($annee->id)->update(['active' => false]);
+            $annee->update(['active' => true]);
+        });
+        return $annee;
+    }
+
     public function modifierFrais(Request $r, Frais $frais, PaiementService $service)
     {
         $d = $r->validate(['montant' => 'required|numeric|min:0.01']);
