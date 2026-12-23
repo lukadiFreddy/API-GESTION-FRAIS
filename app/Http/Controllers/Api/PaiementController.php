@@ -19,11 +19,16 @@ class PaiementController extends Controller
             'date_valeur' => 'nullable|date',
             'motif' => 'nullable|string|max:255',
             'remettant' => 'nullable|string|max:255',
+            'image' => 'nullable|image|mimes:jpg,png|max:8192',
         ]);
+        unset($d['image']);
 
         return DB::transaction(function () use ($d, $r, $service) {
             $etudiant = Etudiant::lockForUpdate()->findOrFail($d['etudiant_id']);
             $paiement = Paiement::create($d + ['user_id' => $r->user()->id]);
+            if ($r->hasFile('image')) {
+                $paiement->update(['image' => $r->file('image')->store('bordereaux', 'local')]);
+            }
             $service->recalculer($etudiant);
             return ['paiement' => $paiement, 'solde' => $service->solde($etudiant)];
         });

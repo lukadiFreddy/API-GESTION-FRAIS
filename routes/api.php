@@ -1,6 +1,6 @@
 <?php
 
-use App\Http\Controllers\Api\{AdminController, AuthController, CarteController, EtudiantController, PaiementController, UtilisateurController};
+use App\Http\Controllers\Api\{AdminController, AuthController, BordereauController, CarteController, EtudiantController, PaiementController, UtilisateurController};
 use App\Http\Middleware\Admin;
 use Illuminate\Support\Facades\Route;
 
@@ -19,6 +19,8 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::post('etudiants/{etudiant}/carte', [CarteController::class, 'store']);
     Route::post('etudiants/{etudiant}/pin', [CarteController::class, 'pin']);
     Route::get('etudiants/{etudiant}/carte.pdf', [CarteController::class, 'pdf']);
+    Route::post('bordereaux/lire', [BordereauController::class, 'lire']);
+    Route::get('paiements/{paiement}/image', [BordereauController::class, 'image']);
     Route::post('paiements', [PaiementController::class, 'store']);
 
     Route::middleware(Admin::class)->group(function () {
