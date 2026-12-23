@@ -1,0 +1,75 @@
+<?php
+namespace App\Http\Controllers\Api;
+
+use App\Http\Controllers\Controller;
+use Illuminate\Http\Request;
+use App\Models\{AnneeAcademique, Etudiant};
+use App\Services\PaiementService;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+
+class EtudiantController extends Controller
+{
+    private array $identite = [
+        'nom' => 'required|string|max:100',
+        'postnom' => 'nullable|string|max:100',
+        'prenom' => 'nullable|string|max:100',
+        'sexe' => 'required|in:M,F',
+        'telephone' => 'nullable|string|max:20',
+    ];
+
+    private array $inscription = [
+        'promotion_id' => 'required|exists:promotions,id',
+        'statut' => 'required|in:nouveau,ancien',
+    ];
+
+    public function index(Request $r)
+    {
+        return Etudiant::with('inscriptions.promotion', 'inscriptions.annee')
+            ->when($r->q, fn ($query, $q) => $query->where(fn ($w) => $w
+                ->where('nom', 'like', "%$q%")->orWhere('postnom', 'like', "%$q%")
+                ->orWhere('prenom', 'like', "%$q%")->orWhere('matricule', 'like', "%$q%")))
+            ->when($r->promotion_id, fn ($query, $p) => $query->whereHas(
+                'inscriptions', fn ($i) => $i->where('promotion_id', $p)))
+            ->orderBy('nom')->paginate(20);
+    }
+
+    public function store(Request $r)
+    {
+        $d = $r->validate($this->identite + $this->inscription);
+        $annee = AnneeAcademique::where('active', true)->firstOrFail();
+
+        return DB::transaction(function () use ($d, $annee) {
+            $e = Etudiant::create(collect($d)->only(array_keys($this->identite))->all()
+                + ['matricule' => Str::random(20)]);
+            $e->update(['matricule' => sprintf('ISIPA-%s-%05d', substr($annee->libelle, 0, 4), $e->id)]);
+            $e->inscriptions()->create(['annee_academique_id' => $annee->id,
+                'promotion_id' => $d['promotion_id'], 'statut' => $d['statut']]);
+            return $e->load('inscriptions');
+        });
+    }
+
+    public function show(Etudiant $etudiant, PaiementService $service)
+    {
+        return ['etudiant' => $etudiant->load('paiements'), 'solde' => $service->solde($etudiant)];
+    }
+
+    public function update(Request $r, Etudiant $etudiant)
+    {
+        $etudiant->update($r->validate($this->identite));
+        return $etudiant;
+    }
+
+    public function inscrire(Request $r, Etudiant $etudiant, PaiementService $service)
+    {
+        $d = $r->validate($this->inscription + ['annee_academique_id' => 'required|exists:annees_academiques,id']);
+        abort_if($etudiant->inscriptions()->where('annee_academique_id', $d['annee_academique_id'])->exists(),
+            422, 'Étudiant déjà inscrit pour cette année.');
+
+        DB::transaction(function () use ($d, $etudiant, $service) {
+            $etudiant->inscriptions()->create($d);
+            $service->recalculer($etudiant);
+        });
+        return $service->solde($etudiant);
+    }
+}
