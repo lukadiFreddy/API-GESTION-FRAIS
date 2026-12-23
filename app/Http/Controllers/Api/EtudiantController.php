@@ -19,7 +19,7 @@ class EtudiantController extends Controller
     ];
 
     private array $inscription = [
-        'promotion_id' => 'required|exists:promotions,id',
+        'promotion_id' => 'required|exists:promotions,id,active,1',
         'statut' => 'required|in:nouveau,ancien',
     ];
 
