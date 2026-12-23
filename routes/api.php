@@ -17,6 +17,7 @@ Route::middleware('auth:sanctum')->group(function () {
 
     Route::apiResource('etudiants', EtudiantController::class)->except('destroy');
     Route::post('etudiants/{etudiant}/inscriptions', [EtudiantController::class, 'inscrire']);
+    Route::get('etudiants/{etudiant}/photo', [CarteController::class, 'voirPhoto']);
     Route::post('etudiants/{etudiant}/photo', [CarteController::class, 'photo']);
     Route::post('etudiants/{etudiant}/carte', [CarteController::class, 'store']);
     Route::post('etudiants/{etudiant}/pin', [CarteController::class, 'pin']);

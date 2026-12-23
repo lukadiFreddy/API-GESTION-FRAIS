@@ -47,6 +47,14 @@ class CarteController extends Controller
         return $etudiant;
     }
 
+        public function voirPhoto(Etudiant $etudiant)
+    {
+        abort_unless($etudiant->photo && Storage::disk('local')->exists($etudiant->photo), 404, 'Aucune photo pour cet étudiant.');
+
+        return Storage::disk('local')->response($etudiant->photo);
+    }
+
+
     /** Page ouverte par le QR code : l'étudiant donne son PIN et consulte, sans rien modifier. */
     public function consulter(Request $r, string $jeton, PaiementService $service)
     {
