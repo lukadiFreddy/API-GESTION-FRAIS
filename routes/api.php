@@ -4,7 +4,7 @@ use App\Http\Controllers\Api\{AdminController, AuthController, EtudiantControlle
 use App\Http\Middleware\Admin;
 use Illuminate\Support\Facades\Route;
 
-Route::post('login', [AuthController::class, 'login'])->middleware('throttle:5,1');
+Route::post('login', [AuthController::class, 'login'])->middleware('throttle:5,1,login');
 
 Route::middleware('auth:sanctum')->group(function () {
     Route::post('logout', [AuthController::class, 'logout']);
@@ -16,6 +16,7 @@ Route::middleware('auth:sanctum')->group(function () {
 
     Route::middleware(Admin::class)->group(function () {
         Route::post('annees', [AdminController::class, 'creerAnnee']);
+        Route::put('annees/{annee}/activer', [AdminController::class, 'activerAnnee']);
         Route::put('frais/{frais}', [AdminController::class, 'modifierFrais']);
         Route::post('paiements/{paiement}/annuler', [PaiementController::class, 'annuler']);
     });
