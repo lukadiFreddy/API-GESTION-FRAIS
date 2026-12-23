@@ -1,10 +1,13 @@
 <?php
 
-use App\Http\Controllers\Api\{AdminController, AuthController, EtudiantController, PaiementController, UtilisateurController};
+use App\Http\Controllers\Api\{AdminController, AuthController, CarteController, EtudiantController, PaiementController, UtilisateurController};
 use App\Http\Middleware\Admin;
 use Illuminate\Support\Facades\Route;
 
 Route::post('login', [AuthController::class, 'login'])->middleware('throttle:5,1,login');
+
+// Page publique ouverte par le QR code de la carte
+Route::post('cartes/{jeton}', [CarteController::class, 'consulter'])->whereUuid('jeton')->middleware('throttle:30,1,cartes');
 
 Route::middleware('auth:sanctum')->group(function () {
     Route::post('logout', [AuthController::class, 'logout']);
@@ -12,6 +15,8 @@ Route::middleware('auth:sanctum')->group(function () {
 
     Route::apiResource('etudiants', EtudiantController::class)->except('destroy');
     Route::post('etudiants/{etudiant}/inscriptions', [EtudiantController::class, 'inscrire']);
+    Route::post('etudiants/{etudiant}/carte', [CarteController::class, 'store']);
+    Route::post('etudiants/{etudiant}/pin', [CarteController::class, 'pin']);
     Route::post('paiements', [PaiementController::class, 'store']);
 
     Route::middleware(Admin::class)->group(function () {

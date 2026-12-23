@@ -51,7 +51,8 @@ class EtudiantController extends Controller
 
     public function show(Etudiant $etudiant, PaiementService $service)
     {
-        return ['etudiant' => $etudiant->load('paiements'), 'solde' => $service->solde($etudiant)];
+        return ['etudiant' => $etudiant->load('paiements'), 'solde' => $service->solde($etudiant),
+            'carte' => $etudiant->cartes()->where('active', true)->first()];
     }
 
     public function update(Request $r, Etudiant $etudiant)
