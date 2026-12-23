@@ -1,4 +1,5 @@
 <?php
+
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
@@ -20,7 +21,7 @@ class PaiementController extends Controller
             'motif' => 'nullable|string|max:255',
             'remettant' => 'nullable|string|max:255',
             'image' => 'nullable|image|mimes:jpg,png|max:8192',
-        ]);
+        ], ['numero_bordereau.unique' => 'Ce bordereau a déjà été enregistré.']);
         unset($d['image']);
 
         return DB::transaction(function () use ($d, $r, $service) {

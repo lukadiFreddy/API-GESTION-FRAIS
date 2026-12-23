@@ -1,6 +1,6 @@
 <?php
 
-use App\Http\Controllers\Api\{AdminController, AuthController, BordereauController, CarteController, EtudiantController, OtpController, PaiementController, PromotionController, UtilisateurController};
+use App\Http\Controllers\Api\{AdminController, AuthController, BordereauController, CarteController, EtudiantController, OtpController, PaiementController, PromotionController, TableauDeBordController, UtilisateurController};
 use App\Http\Middleware\{Admin, Otp};
 use Illuminate\Support\Facades\Route;
 
@@ -12,6 +12,7 @@ Route::post('cartes/{jeton}', [CarteController::class, 'consulter'])->whereUuid(
 Route::middleware('auth:sanctum')->group(function () {
     Route::post('logout', [AuthController::class, 'logout']);
     Route::get('referentiels', [AdminController::class, 'referentiels']);
+    Route::get('tableau-de-bord/etudiants', [TableauDeBordController::class, 'etudiants']);
 
     Route::apiResource('etudiants', EtudiantController::class)->except('destroy');
     Route::post('etudiants/{etudiant}/inscriptions', [EtudiantController::class, 'inscrire']);
