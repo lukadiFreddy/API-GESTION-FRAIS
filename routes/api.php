@@ -1,6 +1,6 @@
 <?php
 
-use App\Http\Controllers\Api\{AdminController, AuthController, EtudiantController, PaiementController};
+use App\Http\Controllers\Api\{AdminController, AuthController, EtudiantController, PaiementController, UtilisateurController};
 use App\Http\Middleware\Admin;
 use Illuminate\Support\Facades\Route;
 
@@ -17,6 +17,7 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::middleware(Admin::class)->group(function () {
         Route::post('annees', [AdminController::class, 'creerAnnee']);
         Route::put('annees/{annee}/activer', [AdminController::class, 'activerAnnee']);
+        Route::apiResource('utilisateurs', UtilisateurController::class)->only('index', 'store', 'update');
         Route::put('frais/{frais}', [AdminController::class, 'modifierFrais']);
         Route::post('paiements/{paiement}/annuler', [PaiementController::class, 'annuler']);
     });
