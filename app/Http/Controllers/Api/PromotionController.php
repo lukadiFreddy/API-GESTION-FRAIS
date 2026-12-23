@@ -83,7 +83,7 @@ class PromotionController extends Controller
         DB::transaction(function () use ($promotion) {
             Promotion::lockForUpdate()->findOrFail($promotion->id);
             abort_if($promotion->inscriptions()->exists(), 422,
-                'Des étudiants sont inscrits dans cette promotion : retirez-la au lieu de la supprimer.');
+                'Des étudiants sont inscrits dans cette promotion : désactivez-la au lieu de la supprimer.');
             $promotion->frais()->delete();
             $promotion->delete();
         });

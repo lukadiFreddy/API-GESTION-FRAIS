@@ -2,7 +2,7 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
-use App\Models\{AnneeAcademique, Frais, Inscription, Promotion};
+use App\Models\{AnneeAcademique, Frais, Inscription, Paiement, Promotion, Repartition};
 
 class TableauDeBordController extends Controller
 {
@@ -37,7 +37,7 @@ class TableauDeBordController extends Controller
             'femmes' => $inscriptions->where('etudiant.sexe', 'F')->count(),
             'hommes' => $inscriptions->where('etudiant.sexe', 'M')->count(),
             'en_regle' => $enRegle->count(),
-            // Une promotion retirée n'apparaît que si elle a encore des étudiants cette année
+            // Une promotion désactivée n'apparaît que si elle a encore des étudiants cette année
             'promotions' => $promotions->filter(fn ($p) => $p->active || $parPromotion->has($p->id))
                 ->map(fn ($p) => ['code' => $p->code, 'total' => $parPromotion[$p->id] ?? 0])->values(),
             'derniers' => $inscriptions->take(5)->map(fn ($i) => [
@@ -47,6 +47,64 @@ class TableauDeBordController extends Controller
                 'promotion' => $codes[$i->promotion_id],
                 'date' => $i->created_at,
             ])->values(),
+        ];
+    }
+
+    /** Ce qui est attendu et reçu pour l'année active, et les paiements des 6 derniers mois. */
+    public function paiements()
+    {
+        $annee = AnneeAcademique::where('active', true)->firstOrFail();
+        $promotions = Promotion::orderBy('code')->get();
+        $types = ['inscription', 'reinscription', 'tranche1', 'tranche2'];
+
+        // Attendu : montant de chaque frais x nombre d'étudiants qui le doivent
+        $effectifs = Inscription::where('annee_academique_id', $annee->id)
+            ->selectRaw('promotion_id, statut, count(*) as total')->groupBy('promotion_id', 'statut')->get();
+        $attendus = Frais::where('annee_academique_id', $annee->id)->get()->map(function ($f) use ($effectifs) {
+            $statut = ['inscription' => 'nouveau', 'reinscription' => 'ancien'][$f->type] ?? null;
+            $nombre = $effectifs->where('promotion_id', $f->promotion_id)
+                ->when($statut, fn ($e) => $e->where('statut', $statut))->sum('total');
+            return ['promotion_id' => $f->promotion_id, 'type' => $f->type, 'montant' => $f->montant * $nombre];
+        });
+
+        // Reçu : ce que les paiements valides ont couvert (un paiement annulé n'a plus de répartition)
+        $recus = Repartition::join('inscriptions', 'inscriptions.id', '=', 'repartitions.inscription_id')
+            ->where('inscriptions.annee_academique_id', $annee->id)
+            ->selectRaw('inscriptions.promotion_id, repartitions.type, sum(repartitions.montant) as montant')
+            ->groupBy('inscriptions.promotion_id', 'repartitions.type')->get();
+
+        $ligne = fn ($cle, $valeur) => [
+            'attendu' => round((float) $attendus->where($cle, $valeur)->sum('montant'), 2),
+            'recu' => round((float) $recus->where($cle, $valeur)->sum('montant'), 2),
+        ];
+
+        $debut = now()->startOfMonth()->subMonths(5);
+        $parMois = Paiement::whereNull('annule_le')->where('date_operation', '>=', $debut->toDateString())
+            ->selectRaw("date_format(date_operation, '%Y-%m') as mois, sum(montant) as montant, count(*) as nombre")
+            ->groupBy('mois')->get()->keyBy('mois');
+
+        return [
+            'annee' => $annee->libelle,
+            'attendu' => round((float) $attendus->sum('montant'), 2),
+            'recu' => round((float) $recus->sum('montant'), 2),
+            'promotions' => $promotions->filter(fn ($p) => $effectifs->contains('promotion_id', $p->id))
+                ->map(fn ($p) => ['code' => $p->code] + $ligne('promotion_id', $p->id))->values(),
+            'frais' => collect($types)->map(fn ($type) => ['type' => $type] + $ligne('type', $type)),
+            // Un mois sans paiement apparaît quand même, avec 0
+            'mois' => collect(range(0, 5))->map(function ($n) use ($debut, $parMois) {
+                $mois = $debut->copy()->addMonths($n)->format('Y-m');
+                return ['mois' => "$mois-01", 'montant' => (float) ($parMois[$mois]->montant ?? 0),
+                    'nombre' => $parMois[$mois]->nombre ?? 0];
+            }),
+            'derniers' => Paiement::whereNull('annule_le')->with('etudiant:id,nom,postnom,prenom')
+                ->orderByDesc('id')->limit(5)->get()->map(fn ($p) => [
+                    'id' => $p->id,
+                    'etudiant_id' => $p->etudiant_id,
+                    'nom' => trim("{$p->etudiant->nom} {$p->etudiant->postnom} {$p->etudiant->prenom}"),
+                    'numero_bordereau' => $p->numero_bordereau,
+                    'montant' => (float) $p->montant,
+                    'date' => $p->date_operation,
+                ]),
         ];
     }
 }

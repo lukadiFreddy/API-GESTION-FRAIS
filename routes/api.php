@@ -13,6 +13,7 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::post('logout', [AuthController::class, 'logout']);
     Route::get('referentiels', [AdminController::class, 'referentiels']);
     Route::get('tableau-de-bord/etudiants', [TableauDeBordController::class, 'etudiants']);
+    Route::get('tableau-de-bord/paiements', [TableauDeBordController::class, 'paiements']);
 
     Route::apiResource('etudiants', EtudiantController::class)->except('destroy');
     Route::post('etudiants/{etudiant}/inscriptions', [EtudiantController::class, 'inscrire']);
@@ -22,6 +23,7 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::get('etudiants/{etudiant}/carte.pdf', [CarteController::class, 'pdf']);
     Route::post('bordereaux/lire', [BordereauController::class, 'lire']);
     Route::get('paiements/{paiement}/image', [BordereauController::class, 'image']);
+    Route::get('paiements', [PaiementController::class, 'index']);
     Route::post('paiements', [PaiementController::class, 'store']);
 
     Route::middleware(Admin::class)->group(function () {
