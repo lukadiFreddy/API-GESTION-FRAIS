@@ -9,5 +9,6 @@ class Etudiant extends Model
     protected $hidden = ['pin'];
 
     public function inscriptions() { return $this->hasMany(Inscription::class); }
+    public function cartes() { return $this->hasMany(Carte::class); }
     public function paiements() { return $this->hasMany(Paiement::class); }
 }
