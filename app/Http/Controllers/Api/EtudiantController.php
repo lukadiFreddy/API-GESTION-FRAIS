@@ -25,15 +25,23 @@ class EtudiantController extends Controller
 
     public function index(Request $r)
     {
+        $mots = preg_split('/\s+/', $r->string('q')->trim(), -1, PREG_SPLIT_NO_EMPTY);
+
         return Etudiant::with('inscriptions.promotion', 'inscriptions.annee')
-            ->when($r->q, fn ($query, $q) => $query->where(fn ($w) => $w
-                ->where('nom', 'like', "%$q%")->orWhere('postnom', 'like', "%$q%")
-                ->orWhere('prenom', 'like', "%$q%")->orWhere('matricule', 'like', "%$q%")))
-            ->when($r->promotion_id, fn ($query, $p) => $query->whereHas(
-                'inscriptions', fn ($i) => $i->where('promotion_id', $p)))
-            ->orderBy('nom')->paginate(20);
+            // Chaque mot doit se trouver dans le nom, le postnom, le prénom ou le matricule
+            ->where(function ($query) use ($mots) {
+                foreach ($mots as $mot) {
+                    $query->whereAny(['nom', 'postnom', 'prenom', 'matricule'], 'like', "%$mot%");
+                }
+            })
+            // Promotion de l'année active, pas celles des années passées
+            ->when($r->promotion_id, fn ($query, $p) => $query->whereHas('inscriptions', fn ($i) => $i
+                ->where('promotion_id', $p)->whereRelation('annee', 'active', true)))
+            ->orderBy('nom')->orderBy('postnom')->orderBy('prenom')->orderBy('id')
+            ->paginate(20);
     }
 
+    
     public function store(Request $r)
     {
         $d = $r->validate($this->identite + $this->inscription);

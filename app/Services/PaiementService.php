@@ -56,6 +56,14 @@ class PaiementService
         }
     }
 
+        /** Après un changement de montant : refait les soldes des étudiants de cette promotion. */
+    public function recalculerPromotion(int $anneeId, int $promotionId): void
+    {
+        Etudiant::whereHas('inscriptions', fn ($q) => $q
+            ->where('annee_academique_id', $anneeId)->where('promotion_id', $promotionId))
+            ->lockForUpdate()->get()->each(fn ($e) => $this->recalculer($e));
+    }
+
     public function solde(Etudiant $etudiant): array
     {
         $valides = $etudiant->paiements()->whereNull('annule_le');
