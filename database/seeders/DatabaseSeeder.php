@@ -12,9 +12,14 @@ class DatabaseSeeder extends Seeder
     {
         // Premier compte, seulement si la base n'en a aucun : à remplacer ensuite dans la page Profil
         if (! DB::table('users')->exists()) {
+            // Le mot de passe d'essai est visible sur GitHub : en ligne, il est interdit
+            $admin = array_filter(config('gestion.admin'));
+            if (app()->isProduction() && (count($admin) < 2 || strlen($admin['password']) < 8)) {
+                throw new \RuntimeException('Réglez ADMIN_EMAIL et ADMIN_PASSWORD (8 caractères au moins).');
+            }
             DB::table('users')->insert([
-                'name' => 'Administrateur', 'email' => 'admin@gestion-frais.test',
-                'password' => Hash::make('Admin@2026'), 
+                'name' => 'Administrateur', 'email' => $admin['email'] ?? 'admin@gestion-frais.test',
+                'password' => Hash::make($admin['password'] ?? 'Admin@2026'),
                 'role_id' => DB::table('roles')->where('acces_total', true)->value('id'),
             ]);
         }
