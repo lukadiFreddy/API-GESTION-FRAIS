@@ -2,13 +2,16 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use Carbon\{CarbonImmutable, CarbonPeriodImmutable};
+use Illuminate\Http\Request;
 use App\Models\{AnneeAcademique, Carte, Etudiant, Frais, Inscription, Paiement, Promotion, Repartition};
 
 class TableauDeBordController extends Controller
 {
     /** Les inscriptions de l'année active. */
-    public function etudiants()
+    public function etudiants(Request $r)
     {
+        $periode = $this->periode($r);
         $annee = AnneeAcademique::where('active', true)->firstOrFail();
         $inscriptions = $this->inscriptions($annee);
         $enRegle = $inscriptions->where('en_regle', true);
@@ -16,6 +19,7 @@ class TableauDeBordController extends Controller
         $promotions = Promotion::orderBy('code')->get();
         $codes = $promotions->pluck('code', 'id');
         $parPromotion = $inscriptions->countBy('promotion_id');
+        $nouveaux = $inscriptions->where('statut', 'nouveau')->countBy('promotion_id');
 
         return [
             'annee' => $annee->libelle,
@@ -25,9 +29,19 @@ class TableauDeBordController extends Controller
             'femmes' => $inscriptions->where('etudiant.sexe', 'F')->count(),
             'hommes' => $inscriptions->where('etudiant.sexe', 'M')->count(),
             'en_regle' => $enRegle->count(),
-            // Une promotion retirée n'apparaît que si elle a encore des étudiants cette année
+            // Situation des paiements : les trois groupes donnent le total
+            'soldes' => $inscriptions->where('situation', 'solde')->count(),
+            'partiels' => $inscriptions->where('situation', 'partiel')->count(),
+            'sans_paiement' => $inscriptions->where('situation', 'aucun')->count(),
+            // Une promotion désactivée n'apparaît que si elle a encore des étudiants cette année
             'promotions' => $promotions->filter(fn ($p) => $p->active || $parPromotion->has($p->id))
-                ->map(fn ($p) => ['code' => $p->code, 'total' => $parPromotion[$p->id] ?? 0])->values(),
+                ->map(fn ($p) => [
+                    'code' => $p->code,
+                    'total' => $parPromotion[$p->id] ?? 0,
+                    'nouveaux' => $nouveaux[$p->id] ?? 0,
+                ])->values(),
+            'periode' => $periode,
+            'evolution' => $this->evolution($periode, Inscription::where('annee_academique_id', $annee->id), 'created_at'),
             'derniers' => $inscriptions->take(5)->map(fn ($i) => [
                 'id' => $i->etudiant->id,
                 'matricule' => $i->etudiant->matricule,
@@ -38,9 +52,10 @@ class TableauDeBordController extends Controller
         ];
     }
 
-    /** Ce qui est attendu et reçu pour l'année active, et les paiements des 6 derniers mois. */
-    public function paiements()
+    /** Ce qui est attendu et reçu pour l'année active, et les paiements de la période choisie. */
+    public function paiements(Request $r)
     {
+        $periode = $this->periode($r);
         $annee = AnneeAcademique::where('active', true)->firstOrFail();
         $promotions = Promotion::orderBy('code')->get();
         $types = ['inscription', 'reinscription', 'tranche1', 'tranche2'];
@@ -66,10 +81,9 @@ class TableauDeBordController extends Controller
             'recu' => round((float) $recus->where($cle, $valeur)->sum('montant'), 2),
         ];
 
-        $debut = now()->startOfMonth()->subMonths(5);
-        $parMois = Paiement::whereNull('annule_le')->where('date_operation', '>=', $debut->toDateString())
-            ->selectRaw("date_format(date_operation, '%Y-%m') as mois, sum(montant) as montant, count(*) as nombre")
-            ->groupBy('mois')->get()->keyBy('mois');
+        $deLaPeriode = Paiement::whereBetween('date_operation', [$periode['du'], $periode['au']]);
+        $valides = (clone $deLaPeriode)->whereNull('annule_le');
+        $annules = (clone $deLaPeriode)->whereNotNull('annule_le');
 
         return [
             'annee' => $annee->libelle,
@@ -78,12 +92,13 @@ class TableauDeBordController extends Controller
             'promotions' => $promotions->filter(fn ($p) => $effectifs->contains('promotion_id', $p->id))
                 ->map(fn ($p) => ['code' => $p->code] + $ligne('promotion_id', $p->id))->values(),
             'frais' => collect($types)->map(fn ($type) => ['type' => $type] + $ligne('type', $type)),
-            // Un mois sans paiement apparaît quand même, avec 0
-            'mois' => collect(range(0, 5))->map(function ($n) use ($debut, $parMois) {
-                $mois = $debut->copy()->addMonths($n)->format('Y-m');
-                return ['mois' => "$mois-01", 'montant' => (float) ($parMois[$mois]->montant ?? 0),
-                    'nombre' => $parMois[$mois]->nombre ?? 0];
-            }),
+            'periode' => $periode + [
+                'recu' => (float) (clone $valides)->sum('montant'),
+                'nombre' => (clone $valides)->count(),
+                'annules' => (clone $annules)->count(),
+                'montant_annule' => (float) (clone $annules)->sum('montant'),
+            ],
+            'evolution' => $this->evolution($periode, $valides, 'date_operation', 'montant'),
             'derniers' => Paiement::whereNull('annule_le')->with('etudiant:id,nom,postnom,prenom')
                 ->orderByDesc('id')->limit(5)->get()->map(fn ($p) => [
                     'id' => $p->id,
@@ -97,8 +112,9 @@ class TableauDeBordController extends Controller
     }
 
     /** Cartes délivrées et étudiants qui attendent la leur, pour l'année active. */
-    public function cartes()
+    public function cartes(Request $r)
     {
+        $periode = $this->periode($r);
         $annee = AnneeAcademique::where('active', true)->firstOrFail();
         $inscriptions = $this->inscriptions($annee);
         $codes = Promotion::orderBy('code')->pluck('code', 'id');
@@ -127,8 +143,13 @@ class TableauDeBordController extends Controller
                 ->map(fn ($code, $id) => [
                     'code' => $code,
                     'delivrees' => $avecCarte->where('promotion_id', $id)->count(),
+                    'a_delivrer' => $aDelivrer->where('promotion_id', $id)->count(),
                     'total' => $inscriptions->where('promotion_id', $id)->count(),
                 ])->values(),
+            // Une carte remplacée compte aussi : elle a bien été créée ce jour-là
+            'periode' => $periode,
+            'evolution' => $this->evolution($periode, Carte::query(), 'created_at'),
+            'remplacees' => Carte::where('active', false)->count(),
             // Les premiers inscrits attendent depuis le plus longtemps
             'attente' => $aDelivrer->reverse()->take(8)->map($ligne)->values(),
             'dernieres' => $cartes->take(5)->map(fn ($c) => $ligne($parEtudiant[$c->etudiant_id])
@@ -146,11 +167,57 @@ class TableauDeBordController extends Controller
             ->with('etudiant:id,matricule,nom,postnom,prenom,sexe')
             ->withSum(['repartitions as entree_payee' => fn ($q) => $q
                 ->whereIn('type', ['inscription', 'reinscription'])], 'montant')
+            ->withSum('repartitions as total_paye', 'montant')
             ->orderByDesc('id')->get()
             ->each(function ($i) use ($dus) {
-                $du = $dus[$i->promotion_id.'-'.($i->statut === 'nouveau' ? 'inscription' : 'reinscription')] ?? 0;
-                $i->en_regle = $du > 0 && (float) $i->entree_payee >= $du;
+                $montant = fn ($type) => $dus["$i->promotion_id-$type"] ?? 0;
+                $entree = $montant($i->statut === 'nouveau' ? 'inscription' : 'reinscription');
+                $total = $entree + $montant('tranche1') + $montant('tranche2');
+                $paye = (float) $i->total_paye;
+
+                $i->en_regle = $entree > 0 && (float) $i->entree_payee >= $entree;
+                $i->situation = match (true) {
+                    $paye <= 0 => 'aucun',
+                    round($paye, 2) >= round($total, 2) => 'solde',
+                    default => 'partiel',
+                };
             });
+    }
+
+    /** Période demandée (du, au), sinon les 6 derniers mois. Au-delà de 45 jours, on compte par mois. */
+    private function periode(Request $r): array
+    {
+        $r->validate([
+            'du' => 'nullable|date_format:Y-m-d|required_with:au',
+            'au' => 'nullable|date_format:Y-m-d|required_with:du|after_or_equal:du',
+        ], [
+            'au.after_or_equal' => 'La date « Au » doit venir après la date « Du ».',
+            '*' => 'Choisissez les deux dates de la période.',
+        ]);
+        $au = $r->au ? CarbonImmutable::parse($r->au) : CarbonImmutable::today();
+        $du = $r->du ? CarbonImmutable::parse($r->du) : $au->startOfMonth()->subMonths(5);
+        abort_if($du->diffInYears($au) > 5, 422, 'La période ne peut pas dépasser 5 ans.');
+
+        return ['du' => $du->toDateString(), 'au' => $au->toDateString(),
+            'pas' => $du->diffInDays($au) <= 45 ? 'jour' : 'mois'];
+    }
+
+    /** Un point par jour ou par mois ; un jour sans rien apparaît quand même, avec 0. */
+    private function evolution(array $periode, $requete, string $date, ?string $somme = null): array
+    {
+        $jour = $periode['pas'] === 'jour';
+        $valeurs = (clone $requete)->whereDate($date, '>=', $periode['du'])->whereDate($date, '<=', $periode['au'])
+            ->selectRaw("date_format($date, ?) as point, ".($somme ? "sum($somme)" : 'count(*)').' as valeur',
+                [$jour ? '%Y-%m-%d' : '%Y-%m-01'])
+            ->groupBy('point')->pluck('valeur', 'point');
+
+        $debut = CarbonImmutable::parse($periode['du']);
+        $points = [];
+        foreach (CarbonPeriodImmutable::create($jour ? $debut : $debut->startOfMonth(), $jour ? '1 day' : '1 month', $periode['au']) as $p) {
+            $points[] = ['date' => $p->toDateString(), 'valeur' => (float) ($valeurs[$p->toDateString()] ?? 0)];
+        }
+
+        return $points;
     }
 
     private function nom(Etudiant $e): string
