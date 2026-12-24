@@ -3,7 +3,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use Illuminate\Http\Request;
-use App\Models\{Etudiant, Journal, Paiement};
+use App\Models\{Etudiant, Journal, Message, Paiement};
 use App\Services\PaiementService;
 use Illuminate\Support\Facades\DB;
 
@@ -81,6 +81,9 @@ class PaiementController extends Controller
             $service->recalculer($etudiant);
             Journal::noter('paiements', 'annulation',
                 'Paiement annulé : '.$this->resume($paiement, $etudiant).". Raison : {$d['motif_annulation']}");
+            Message::alerter(collect([$paiement->agent]), 'Un de vos paiements est annulé',
+                "{$r->user()->name} a annulé ce paiement : {$this->resume($paiement, $etudiant)}. Raison : {$d['motif_annulation']}",
+                '/paiements/historique?q='.urlencode($paiement->numero_bordereau), true);
             return ['solde' => $service->solde($etudiant)];
         });
     }

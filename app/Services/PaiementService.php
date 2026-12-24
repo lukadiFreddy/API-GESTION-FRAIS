@@ -1,7 +1,7 @@
 <?php
 namespace App\Services;
 
-use App\Models\{AnneeAcademique, Etudiant, Frais, Journal, Promotion, Repartition};
+use App\Models\{AnneeAcademique, Etudiant, Frais, Journal, Message, Promotion, Repartition, User};
 
 class PaiementService
 {
@@ -70,8 +70,11 @@ class PaiementService
         $changements = Journal::comparer($avant, array_map(floatval(...), $montants), ['inscription' => 'Inscription',
             'reinscription' => 'Réinscription', 'tranche1' => '1re tranche', 'tranche2' => '2e tranche']);
         if ($changements) {
-            Journal::noter('parametres', 'modification', 'Montants modifiés : '.Promotion::find($promotionId)->code
-                .', '.AnneeAcademique::find($anneeId)->libelle, $changements);
+            $promotion = Promotion::find($promotionId)->code.', '.AnneeAcademique::find($anneeId)->libelle;
+            Journal::noter('parametres', 'modification', "Montants modifiés : $promotion", $changements);
+            Message::alerter(User::quiPeuvent('etudiants.voir', 'paiements.enregistrer'), "Montants modifiés : $promotion",
+                "Les soldes des étudiants sont déjà recalculés.\n".implode("\n", array_map(
+                    fn ($c) => "{$c['champ']} : ".($c['avant'] ? "{$c['avant']} avant, " : '')."{$c['apres']} maintenant", $changements)));
         }
 
         Etudiant::whereHas('inscriptions', fn ($q) => $q

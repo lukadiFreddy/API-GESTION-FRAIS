@@ -21,6 +21,9 @@ class Role extends Model
             'cartes.voir' => 'Voir la situation des cartes',
             'cartes.delivrer' => 'Délivrer une carte, changer le PIN et la photo',
         ],
+        'Messages' => [
+            'messages.diffuser' => 'Écrire à un rôle ou à toute l’équipe',
+        ],
         'Historique' => [
             'historique.voir' => 'Voir toutes les opérations faites dans l’application',
         ],

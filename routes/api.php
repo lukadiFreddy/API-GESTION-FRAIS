@@ -1,6 +1,6 @@
 <?php
 
-use App\Http\Controllers\Api\{AdminController, AnneeController, AuthController, BordereauController, CarteController, EtudiantController, FraisController, JournalController, OtpController, PaiementController, ProfilController, PromotionController, RoleController, TableauDeBordController, UtilisateurController};
+use App\Http\Controllers\Api\{AdminController, AnneeController, AuthController, BordereauController, CarteController, EtudiantController, FraisController, JournalController, MessageController, OtpController, PaiementController, ProfilController, PromotionController, RoleController, TableauDeBordController, UtilisateurController};
 use App\Http\Middleware\{Otp, Permission};
 use Illuminate\Support\Facades\Route;
 
@@ -18,6 +18,15 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::put('profil/mot-de-passe', [ProfilController::class, 'motDePasse'])->middleware('throttle:10,1,profil');
     Route::get('profil/photo', [ProfilController::class, 'voirPhoto']);
     Route::post('profil/photo', [ProfilController::class, 'photo']);
+
+    // Alertes et messages : ouverts à tous les rôles
+    Route::get('messages', [MessageController::class, 'index']);
+    Route::get('messages/resume', [MessageController::class, 'resume']);
+    Route::get('messages/destinataires', [MessageController::class, 'destinataires']);
+    Route::post('messages', [MessageController::class, 'store'])->middleware('throttle:20,1,messages');
+    Route::put('messages/lus', [MessageController::class, 'toutLire']);
+    Route::put('messages/{message}/lu', [MessageController::class, 'lire'])->whereNumber('message');
+    Route::delete('messages/{message}', [MessageController::class, 'destroy'])->whereNumber('message');
 
     Route::get('referentiels', [AdminController::class, 'referentiels']);
 

@@ -4,6 +4,7 @@ namespace App\Models;
 use App\Http\Middleware\Otp;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
+use Illuminate\Support\Collection;
 use Laravel\Sanctum\HasApiTokens;
 
 class User extends Authenticatable
@@ -20,6 +21,12 @@ class User extends Authenticatable
     public function peut(string ...$permissions): bool
     {
         return (bool) array_intersect($permissions, $this->role->permissions);
+    }
+
+    /** Les comptes actifs dont le rôle a au moins une de ces permissions. */
+    public static function quiPeuvent(string ...$permissions): Collection
+    {
+        return self::with('role')->where('actif', true)->get()->filter->peut(...$permissions);
     }
 
     /** Téléphone perdu ou changé : le code OTP sera à configurer de nouveau. */

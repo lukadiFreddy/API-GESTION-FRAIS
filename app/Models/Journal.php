@@ -7,7 +7,7 @@ use Illuminate\Database\Eloquent\Model;
 class Journal extends Model
 {
     public const UPDATED_AT = null;
-    public const MODULES = ['etudiants', 'paiements', 'cartes', 'parametres', 'comptes', 'connexions'];
+    public const MODULES = ['etudiants', 'paiements', 'cartes', 'parametres', 'comptes', 'messages', 'connexions'];
     public const ACTIONS = ['ajout', 'modification', 'suppression', 'annulation', 'connexion'];
 
     protected $table = 'journal';

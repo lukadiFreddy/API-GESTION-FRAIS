@@ -2,7 +2,7 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
-use App\Models\{Journal, Paiement, Role, User};
+use App\Models\{Journal, Message, Paiement, Role, User};
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\{DB, Storage};
 use Illuminate\Validation\Rule;
@@ -77,6 +77,14 @@ class UtilisateurController extends Controller
             if ($changements) {
                 Journal::noter('comptes', 'modification', "Compte modifié : {$this->resume($utilisateur)}", $changements);
             }
+            if ($avant['role'] !== $utilisateur->role->nom) {
+                Message::alerter(collect([$utilisateur]), 'Votre rôle a changé',
+                    "{$r->user()->name} vous a donné le rôle {$utilisateur->role->nom}. Votre menu suit ce nouveau rôle.");
+            }
+            if (isset($d['password'])) {
+                Message::alerter(collect([$utilisateur]), 'Votre mot de passe a été changé',
+                    "{$r->user()->name} a changé votre mot de passe. Choisissez-en un nouveau dans Mon profil.", '/profil', true);
+            }
             // Un compte désactivé ou un mot de passe changé ferme les sessions ouvertes, sauf celle en cours
             if (! $utilisateur->actif || isset($d['password'])) {
                 $utilisateur->tokens()
@@ -116,6 +124,8 @@ class UtilisateurController extends Controller
         abort_if($utilisateur->is($r->user()), 422, 'Pour votre compte, utilisez « Changer de téléphone ».');
         $utilisateur->oublierTelephone();
         Journal::noter('comptes', 'modification', "Code OTP réinitialisé : {$this->resume($utilisateur)}");
+        Message::alerter(collect([$utilisateur]), 'Votre code OTP est réinitialisé',
+            "{$r->user()->name} a réinitialisé votre code. Vous configurerez votre téléphone à la prochaine ouverture de Paramètres.", null, true);
 
         return response()->noContent();
     }

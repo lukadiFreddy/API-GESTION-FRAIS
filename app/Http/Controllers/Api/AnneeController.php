@@ -2,7 +2,7 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
-use App\Models\{AnneeAcademique, Frais, Journal, Repartition};
+use App\Models\{AnneeAcademique, Frais, Journal, Message, Repartition, User};
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
@@ -64,6 +64,8 @@ class AnneeController extends Controller
             AnneeAcademique::whereKeyNot($annee->id)->update(['active' => false]);
             $annee->update(['active' => true]);
             Journal::noter('parametres', 'modification', "Année activée : $annee->libelle");
+            Message::alerter(User::where('actif', true)->get(), "Nouvelle année active : $annee->libelle",
+                "Les inscriptions et les tableaux de bord utilisent maintenant l’année $annee->libelle.");
         });
 
         return $annee;
