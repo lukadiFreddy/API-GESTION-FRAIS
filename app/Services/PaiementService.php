@@ -56,9 +56,15 @@ class PaiementService
         }
     }
 
-        /** Après un changement de montant : refait les soldes des étudiants de cette promotion. */
-    public function recalculerPromotion(int $anneeId, int $promotionId): void
+    /** Change les montants d'une promotion pour une année, puis refait les soldes de ses étudiants. */
+    public function fixerMontants(int $anneeId, int $promotionId, array $montants): void
     {
+        foreach ($montants as $type => $montant) {
+            Frais::updateOrCreate(
+                ['annee_academique_id' => $anneeId, 'promotion_id' => $promotionId, 'type' => $type],
+                ['montant' => $montant]);
+        }
+
         Etudiant::whereHas('inscriptions', fn ($q) => $q
             ->where('annee_academique_id', $anneeId)->where('promotion_id', $promotionId))
             ->lockForUpdate()->get()->each(fn ($e) => $this->recalculer($e));

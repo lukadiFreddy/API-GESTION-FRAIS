@@ -2,7 +2,7 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
-use App\Models\{AnneeAcademique, Promotion};
+use App\Models\{AnneeAcademique, Frais, Promotion};
 use App\Services\PaiementService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -11,7 +11,6 @@ use Illuminate\Validation\Rule;
 
 class PromotionController extends Controller
 {
-    private const TYPES = ['inscription', 'reinscription', 'tranche1', 'tranche2'];
     private const MESSAGES = ['code.unique' => 'Cette promotion existe déjà.'];
 
     /** Les promotions, avec leurs montants de l'année active. */
@@ -31,7 +30,7 @@ class PromotionController extends Controller
         $d = $r->validate([
             'code' => ['required', 'string', 'max:10', 'alpha_num:ascii', 'unique:promotions'],
             'nom' => 'nullable|string|max:100',
-            ...$this->reglesMontants('required'),
+            ...Frais::regles('required'),
         ], self::MESSAGES);
 
         $promotion = DB::transaction(function () use ($d) {
@@ -49,7 +48,7 @@ class PromotionController extends Controller
         return response()->json($promotion->refresh()->load('frais'), 201);
     }
 
-    /** Renomme, retire (active = false), remet une promotion ou change ses montants de l'année active. */
+    /** Renomme, désactive ou active une promotion, ou change ses montants de l'année active. */
     public function update(Request $r, Promotion $promotion, PaiementService $service)
     {
         $this->codeEnMajuscules($r);
@@ -57,7 +56,7 @@ class PromotionController extends Controller
             'code' => ['sometimes', 'required', 'string', 'max:10', 'alpha_num:ascii', Rule::unique('promotions')->ignore($promotion)],
             'nom' => 'sometimes|nullable|string|max:100',
             'active' => 'sometimes|required|boolean',
-            ...$this->reglesMontants('sometimes'),
+            ...Frais::regles('sometimes'),
         ], self::MESSAGES);
 
         DB::transaction(function () use ($d, $promotion, $service) {
@@ -67,11 +66,7 @@ class PromotionController extends Controller
             }
 
             $annee = AnneeAcademique::where('active', true)->firstOrFail();
-            foreach ($d['montants'] as $type => $montant) {
-                $promotion->frais()->updateOrCreate(
-                    ['annee_academique_id' => $annee->id, 'type' => $type], ['montant' => $montant]);
-            }
-            $service->recalculerPromotion($annee->id, $promotion->id);
+            $service->fixerMontants($annee->id, $promotion->id, $d['montants']);
         });
 
         return $promotion;
@@ -89,16 +84,6 @@ class PromotionController extends Controller
         });
 
         return response()->noContent();
-    }
-
-    /** Les 4 montants vont toujours ensemble. */
-    private function reglesMontants(string $presence): array
-    {
-        $regles = ['montants' => [$presence, 'array:'.implode(',', self::TYPES)]];
-        foreach (self::TYPES as $type) {
-            $regles["montants.$type"] = 'required_with:montants|numeric|min:0.01|max:99999999';
-        }
-        return $regles;
     }
 
     private function codeEnMajuscules(Request $r): void

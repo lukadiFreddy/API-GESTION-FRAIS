@@ -1,6 +1,6 @@
 <?php
 
-use App\Http\Controllers\Api\{AdminController, AuthController, BordereauController, CarteController, EtudiantController, OtpController, PaiementController, ProfilController, PromotionController, TableauDeBordController, UtilisateurController};
+use App\Http\Controllers\Api\{AdminController, AnneeController, AuthController, BordereauController, CarteController, EtudiantController, FraisController, OtpController, PaiementController, ProfilController, PromotionController, TableauDeBordController, UtilisateurController};
 use App\Http\Middleware\{Admin, Otp};
 use Illuminate\Support\Facades\Route;
 
@@ -44,11 +44,12 @@ Route::middleware('auth:sanctum')->group(function () {
 
         // Module Paramètres : le code du téléphone est exigé
         Route::middleware(Otp::class)->group(function () {
-            Route::post('annees', [AdminController::class, 'creerAnnee']);
-            Route::put('annees/{annee}/activer', [AdminController::class, 'activerAnnee']);
+            Route::apiResource('annees', AnneeController::class)->except('show');
+            Route::put('annees/{annee}/activer', [AnneeController::class, 'activer']);
+            Route::get('annees/{annee}/frais', [FraisController::class, 'index']);
+            Route::put('annees/{annee}/frais/{promotion}', [FraisController::class, 'update']);
             Route::apiResource('promotions', PromotionController::class)->except('show');
             Route::apiResource('utilisateurs', UtilisateurController::class)->only('index', 'store', 'update');
-            Route::put('frais/{frais}', [AdminController::class, 'modifierFrais']);
         });
     });
 });
