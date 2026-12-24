@@ -91,6 +91,16 @@ class UtilisateurController extends Controller
         return response()->noContent();
     }
 
+    /** Téléphone perdu par un collègue : il configurera un nouveau code à sa prochaine entrée dans Paramètres. */
+    public function reinitialiserOtp(Request $r, User $utilisateur)
+    {
+        $this->verifierRole($r, $utilisateur->role);
+        abort_if($utilisateur->is($r->user()), 422, 'Pour votre compte, utilisez « Changer de téléphone ».');
+        $utilisateur->oublierTelephone();
+
+        return response()->noContent();
+    }
+
     private function verifierRole(Request $r, Role $role): void
     {
         abort_unless($r->user()->domine($role), 403, 'Ce rôle a plus de droits que le vôtre.');

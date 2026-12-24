@@ -51,4 +51,22 @@ class OtpController extends Controller
 
         return ['actif' => true, 'ouvert' => true];
     }
+
+    /** Referme Paramètres tout de suite, par exemple avant de quitter son poste. */
+    public function fermer(Request $r)
+    {
+        Otp::fermer($r->user()->currentAccessToken()->getKey());
+
+        return response()->noContent();
+    }
+
+    /** Changer de téléphone : l'ancien code ne marche plus, un nouveau QR code sera demandé. */
+    public function changer(Request $r)
+    {
+        $r->validate(['password' => 'required|current_password:sanctum'],
+            ['password.*' => 'Mot de passe incorrect.']);
+        $r->user()->oublierTelephone();
+
+        return response()->noContent();
+    }
 }

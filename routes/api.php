@@ -59,6 +59,9 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::get('otp', [OtpController::class, 'etat']);
         Route::post('otp/preparer', [OtpController::class, 'preparer'])->middleware('throttle:5,1,otp-preparer');
         Route::post('otp/verifier', [OtpController::class, 'verifier'])->middleware('throttle:5,1,otp-verifier');
+        Route::post('otp/fermer', [OtpController::class, 'fermer']);
+        Route::delete('otp', [OtpController::class, 'changer'])->middleware([Otp::class, 'throttle:5,1,otp-changer']);
+        Route::get('tableau-de-bord/parametres', [TableauDeBordController::class, 'parametres'])->middleware(Otp::class);
     });
 
     // Module Paramètres : le code du téléphone est exigé
@@ -71,6 +74,7 @@ Route::middleware('auth:sanctum')->group(function () {
     });
     Route::middleware([Permission::class.':utilisateurs.gerer', Otp::class])->group(function () {
         Route::apiResource('utilisateurs', UtilisateurController::class)->except('show');
+        Route::delete('utilisateurs/{utilisateur}/otp', [UtilisateurController::class, 'reinitialiserOtp']);
         Route::apiResource('roles', RoleController::class)->except('show');
     });
 });

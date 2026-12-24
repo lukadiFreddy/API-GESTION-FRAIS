@@ -1,6 +1,7 @@
 <?php
 namespace App\Models;
 
+use App\Http\Middleware\Otp;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Laravel\Sanctum\HasApiTokens;
@@ -19,6 +20,13 @@ class User extends Authenticatable
     public function peut(string ...$permissions): bool
     {
         return (bool) array_intersect($permissions, $this->role->permissions);
+    }
+
+    /** Téléphone perdu ou changé : le code OTP sera à configurer de nouveau. */
+    public function oublierTelephone(): void
+    {
+        $this->forceFill(['otp_secret' => null, 'otp_actif' => false, 'otp_dernier' => 0])->save();
+        Otp::fermer(...$this->tokens()->pluck('id'));
     }
 
     /** On ne touche pas à un rôle plus fort que le sien : personne ne peut se donner plus de droits. */

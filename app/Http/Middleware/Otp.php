@@ -13,6 +13,14 @@ class Otp
         return 'otp-ouvert:'.$request->user()->currentAccessToken()->getKey();
     }
 
+    /** Referme Paramètres pour ces sessions, sans attendre les 15 minutes. */
+    public static function fermer(int ...$sessions): void
+    {
+        foreach ($sessions as $id) {
+            Cache::forget("otp-ouvert:$id");
+        }
+    }
+
     public static function ouvrir(Request $request): void
     {
         Cache::put(self::cle($request), true, now()->addMinutes(15));

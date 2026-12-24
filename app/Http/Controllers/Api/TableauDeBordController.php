@@ -4,7 +4,7 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use Carbon\{CarbonImmutable, CarbonPeriodImmutable};
 use Illuminate\Http\Request;
-use App\Models\{AnneeAcademique, Carte, Etudiant, Frais, Inscription, Paiement, Promotion, Repartition};
+use App\Models\{AnneeAcademique, Carte, Etudiant, Frais, Inscription, Paiement, Promotion, Repartition, Role, User};
 
 class TableauDeBordController extends Controller
 {
@@ -182,6 +182,47 @@ class TableauDeBordController extends Controller
                     default => 'partiel',
                 };
             });
+    }
+
+    /** État de la configuration : ce qui est en place et ce qui reste à régler. */
+    public function parametres(Request $r)
+    {
+        $annee = AnneeAcademique::where('active', true)->firstOrFail();
+        $promotions = Promotion::with(['frais' => fn ($q) => $q->where('annee_academique_id', $annee->id)])
+            ->orderBy('code')->get();
+        $comptes = User::with('role')->withMax('tokens as derniere_activite', 'last_used_at')->get();
+        $proteges = $comptes->filter(fn ($u) => $u->actif && $u->peut('parametres.gerer', 'utilisateurs.gerer'));
+        $total = fn ($p, $entree) => (float) $p->frais->whereIn('type', [$entree, 'tranche1', 'tranche2'])->sum('montant');
+
+        return [
+            'annee' => $annee->libelle,
+            'annees' => AnneeAcademique::count(),
+            'promotions_actives' => $promotions->where('active', true)->count(),
+            'promotions_inactives' => $promotions->where('active', false)->count(),
+            // Il faut 4 montants par promotion, sinon le solde des étudiants est faux
+            'sans_montants' => $promotions->filter(fn ($p) => $p->active && $p->frais->count() < 4)->pluck('code')->values(),
+            'montants' => $promotions->where('active', true)->map(fn ($p) => [
+                'code' => $p->code,
+                'nouveau' => $total($p, 'inscription'),
+                'ancien' => $total($p, 'reinscription'),
+            ])->values(),
+            'comptes_actifs' => $comptes->where('actif', true)->count(),
+            'comptes_inactifs' => $comptes->where('actif', false)->count(),
+            'connectes' => $comptes->filter(fn ($u) => $u->derniere_activite >= today()->toDateTimeString())->count(),
+            'roles' => $comptes->groupBy('role.nom')->map(fn ($liste, $nom) => [
+                'nom' => $nom,
+                'actifs' => $liste->where('actif', true)->count(),
+                'inactifs' => $liste->where('actif', false)->count(),
+            ])->sortByDesc(fn ($x) => $x['actifs'] + $x['inactifs'])->values(),
+            'nombre_roles' => Role::count(),
+            'telephones' => $proteges->where('otp_actif', true)->count(),
+            'telephones_attendus' => $proteges->count(),
+            // Les noms des collègues : seulement pour ceux qui gèrent les comptes
+            'activites' => $r->user()->peut('utilisateurs.gerer')
+                ? $comptes->whereNotNull('derniere_activite')->sortByDesc('derniere_activite')->take(6)
+                    ->map(fn ($u) => ['id' => $u->id, 'nom' => $u->name, 'role' => $u->role->nom, 'date' => $u->derniere_activite])->values()
+                : null,
+        ];
     }
 
     /** Période demandée (du, au), sinon les 6 derniers mois. Au-delà de 45 jours, on compte par mois. */
