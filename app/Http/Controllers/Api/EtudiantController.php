@@ -3,7 +3,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use Illuminate\Http\Request;
-use App\Models\{AnneeAcademique, Etudiant};
+use App\Models\{AnneeAcademique, Etudiant, Inscription, Journal};
 use App\Services\PaiementService;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -64,6 +64,7 @@ class EtudiantController extends Controller
             $e->update(['matricule' => sprintf('ISIPA-%s-%05d', substr($annee->libelle, 0, 4), $e->id)]);
             $e->inscriptions()->create(['annee_academique_id' => $annee->id,
                 'promotion_id' => $d['promotion_id'], 'statut' => $d['statut']]);
+            $this->noterInscription($e, 'Étudiant inscrit');
             return $e->load('inscriptions');
         });
     }
@@ -76,7 +77,18 @@ class EtudiantController extends Controller
 
     public function update(Request $r, Etudiant $etudiant)
     {
-        $etudiant->update($r->validate($this->identite, $this->messages));
+        $d = $r->validate($this->identite, $this->messages);
+
+        DB::transaction(function () use ($d, $etudiant) {
+            $avant = $etudiant->attributesToArray();
+            $etudiant->update($d);
+            $changements = Journal::comparer($avant, $etudiant->attributesToArray(), ['nom' => 'Nom',
+                'postnom' => 'Postnom', 'prenom' => 'Prénom', 'sexe' => 'Sexe', 'telephone' => 'Téléphone']);
+            if ($changements) {
+                Journal::noter('etudiants', 'modification', 'Étudiant modifié : '.$etudiant->identite(), $changements);
+            }
+        });
+
         return $etudiant;
     }
 
@@ -89,7 +101,15 @@ class EtudiantController extends Controller
         DB::transaction(function () use ($d, $etudiant, $service) {
             $etudiant->inscriptions()->create($d);
             $service->recalculer($etudiant);
+            $this->noterInscription($etudiant, 'Étudiant réinscrit');
         });
         return $service->solde($etudiant);
+    }
+
+    private function noterInscription(Etudiant $etudiant, string $titre): void
+    {
+        $i = Inscription::with('annee', 'promotion')->where('etudiant_id', $etudiant->id)->latest('id')->first();
+        Journal::noter('etudiants', 'ajout',
+            "$titre : {$etudiant->identite()}, {$i->promotion->code}, {$i->annee->libelle}, $i->statut");
     }
 }

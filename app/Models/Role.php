@@ -21,6 +21,9 @@ class Role extends Model
             'cartes.voir' => 'Voir la situation des cartes',
             'cartes.delivrer' => 'Délivrer une carte, changer le PIN et la photo',
         ],
+        'Historique' => [
+            'historique.voir' => 'Voir toutes les opérations faites dans l’application',
+        ],
         'Paramètres' => [
             'parametres.gerer' => 'Gérer les années, les promotions et les montants',
             'utilisateurs.gerer' => 'Gérer les comptes, les rôles et les permissions',

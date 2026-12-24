@@ -3,7 +3,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Http\Middleware\Otp;
-use App\Models\User;
+use App\Models\{Journal, User};
 use chillerlan\QRCode\{QRCode, QROptions};
 use chillerlan\QRCode\Output\QRMarkupSVG;
 use Illuminate\Http\Request;
@@ -45,7 +45,10 @@ class OtpController extends Controller
             $moment = $user->otp_secret
                 ? $otp->verifyKeyNewer($user->otp_secret, $d['code'], $user->otp_dernier, 1) : false;
             abort_unless($moment, 422, 'Code incorrect ou déjà utilisé. Attendez le code suivant.');
+            $premier = ! $user->otp_actif;
             $user->forceFill(['otp_actif' => true, 'otp_dernier' => $moment])->save();
+            Journal::noter('connexions', 'connexion',
+                $premier ? 'Téléphone configuré pour le code OTP' : 'Paramètres ouverts avec le code OTP');
         });
         Otp::ouvrir($r);
 
@@ -66,6 +69,7 @@ class OtpController extends Controller
         $r->validate(['password' => 'required|current_password:sanctum'],
             ['password.*' => 'Mot de passe incorrect.']);
         $r->user()->oublierTelephone();
+        Journal::noter('comptes', 'modification', 'Changement de téléphone pour le code OTP');
 
         return response()->noContent();
     }

@@ -2,7 +2,7 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
-use App\Models\Role;
+use App\Models\{Journal, Role};
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
@@ -26,7 +26,10 @@ class RoleController extends Controller
     {
         $role = new Role($this->valider($r));
         $this->verifier($r, $role);
-        $role->save();
+        DB::transaction(function () use ($role) {
+            $role->save();
+            Journal::noter('comptes', 'ajout', "Rôle créé : $role->nom", Journal::comparer([], $this->lisible($role), ['permissions' => 'Permissions']));
+        });
 
         return response()->json($role->refresh(), 201);
     }
@@ -35,9 +38,17 @@ class RoleController extends Controller
     {
         abort_if($role->acces_total, 422, 'Le rôle Administrateur a toujours toutes les permissions : il ne se modifie pas.');
         $this->verifier($r, $role);
+        $avant = $this->lisible($role);
         $role->fill($this->valider($r, $role));
         $this->verifier($r, $role);
-        $role->save();
+        DB::transaction(function () use ($avant, $role) {
+            $role->save();
+            $changements = Journal::comparer($avant, $this->lisible($role),
+                ['nom' => 'Nom', 'description' => 'Description', 'permissions' => 'Permissions', 'actif' => 'Actif']);
+            if ($changements) {
+                Journal::noter('comptes', 'modification', "Rôle modifié : $role->nom", $changements);
+            }
+        });
 
         return $role;
     }
@@ -50,9 +61,19 @@ class RoleController extends Controller
             Role::lockForUpdate()->findOrFail($role->id);
             abort_if($role->utilisateurs()->exists(), 422, 'Des comptes ont ce rôle : donnez-leur d’abord un autre rôle.');
             $role->delete();
+            Journal::noter('comptes', 'suppression', "Rôle supprimé : $role->nom");
         });
 
         return response()->noContent();
+    }
+
+    /** Le rôle avec le titre de ses permissions, pour l'historique. */
+    private function lisible(Role $role): array
+    {
+        $titres = array_merge(...array_values(Role::PERMISSIONS));
+
+        return ['nom' => $role->nom, 'description' => $role->description, 'actif' => $role->actif ?? true,
+            'permissions' => array_values(array_intersect_key($titres, array_flip($role->permissions)))];
     }
 
     private function verifier(Request $r, Role $role): void

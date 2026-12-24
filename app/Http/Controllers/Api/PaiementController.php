@@ -3,7 +3,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use Illuminate\Http\Request;
-use App\Models\{Etudiant, Paiement};
+use App\Models\{Etudiant, Journal, Paiement};
 use App\Services\PaiementService;
 use Illuminate\Support\Facades\DB;
 
@@ -65,6 +65,7 @@ class PaiementController extends Controller
                 $paiement->update(['image' => $r->file('image')->store('bordereaux', 'local')]);
             }
             $service->recalculer($etudiant);
+            Journal::noter('paiements', 'ajout', 'Paiement enregistré : '.$this->resume($paiement, $etudiant));
             return ['paiement' => $paiement, 'solde' => $service->solde($etudiant)];
         });
     }
@@ -78,7 +79,14 @@ class PaiementController extends Controller
             $etudiant = Etudiant::lockForUpdate()->findOrFail($paiement->etudiant_id);
             $paiement->update($d + ['annule_le' => now(), 'annule_par' => $r->user()->id]);
             $service->recalculer($etudiant);
+            Journal::noter('paiements', 'annulation',
+                'Paiement annulé : '.$this->resume($paiement, $etudiant).". Raison : {$d['motif_annulation']}");
             return ['solde' => $service->solde($etudiant)];
         });
+    }
+
+    private function resume(Paiement $paiement, Etudiant $etudiant): string
+    {
+        return Journal::dollars($paiement->montant).", bordereau $paiement->numero_bordereau, {$etudiant->identite()}";
     }
 }

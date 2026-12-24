@@ -2,7 +2,7 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
-use App\Models\{Carte, Etudiant};
+use App\Models\{Carte, Etudiant, Journal};
 use App\Services\{CarteService, PaiementService};
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\{Hash, RateLimiter, Storage};
@@ -15,7 +15,11 @@ class CarteController extends Controller
     /** Première carte, ou remplacement d'une carte perdue. */
     public function store(Etudiant $etudiant, CarteService $service)
     {
-        return response()->json(['pin' => $service->creer($etudiant)], 201);
+        $remplace = $etudiant->cartes()->exists();
+        $pin = $service->creer($etudiant);
+        Journal::noter('cartes', 'ajout', ($remplace ? 'Carte remplacée : ' : 'Carte créée : ').$etudiant->identite());
+
+        return response()->json(['pin' => $pin], 201);
     }
 
     /** PIN oublié : la carte reste la même. */
@@ -23,12 +27,18 @@ class CarteController extends Controller
     {
         abort_unless($etudiant->cartes()->where('active', true)->exists(), 422, "Cet étudiant n'a pas encore de carte.");
 
-        return ['pin' => $service->nouveauPin($etudiant)];
+        $pin = $service->nouveauPin($etudiant);
+        Journal::noter('cartes', 'modification', 'Nouveau PIN : '.$etudiant->identite());
+
+        return ['pin' => $pin];
     }
 
     public function pdf(Etudiant $etudiant, CarteService $service)
     {
-        return response($service->pdf($etudiant), 200, [
+        $pdf = $service->pdf($etudiant);
+        Journal::noter('cartes', 'modification', 'PDF de la carte ouvert : '.$etudiant->identite());
+
+        return response($pdf, 200, [
             'Content-Type' => 'application/pdf',
             'Content-Disposition' => 'inline; filename="carte-'.$etudiant->matricule.'.pdf"',
         ]);
@@ -43,6 +53,7 @@ class CarteController extends Controller
         if ($ancienne) {
             Storage::disk('local')->delete($ancienne);
         }
+        Journal::noter('cartes', 'modification', 'Photo changée : '.$etudiant->identite());
 
         return $etudiant;
     }

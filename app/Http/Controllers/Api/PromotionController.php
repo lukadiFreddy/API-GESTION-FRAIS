@@ -2,7 +2,7 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
-use App\Models\{AnneeAcademique, Frais, Promotion};
+use App\Models\{AnneeAcademique, Frais, Journal, Promotion};
 use App\Services\PaiementService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -42,6 +42,7 @@ class PromotionController extends Controller
                     $promotion->frais()->create(['annee_academique_id' => $annee, 'type' => $type, 'montant' => $montant]);
                 }
             }
+            Journal::noter('parametres', 'ajout', "Promotion créée : $promotion->code");
             return $promotion;
         });
 
@@ -60,7 +61,13 @@ class PromotionController extends Controller
         ], self::MESSAGES);
 
         DB::transaction(function () use ($d, $promotion, $service) {
+            $avant = $promotion->attributesToArray();
             $promotion->update(collect($d)->except('montants')->all());
+            $changements = Journal::comparer($avant, $promotion->attributesToArray(),
+                ['code' => 'Code', 'nom' => 'Nom', 'active' => 'Active']);
+            if ($changements) {
+                Journal::noter('parametres', 'modification', "Promotion modifiée : $promotion->code", $changements);
+            }
             if (! isset($d['montants'])) {
                 return;
             }
@@ -81,6 +88,7 @@ class PromotionController extends Controller
                 'Des étudiants sont inscrits dans cette promotion : désactivez-la au lieu de la supprimer.');
             $promotion->frais()->delete();
             $promotion->delete();
+            Journal::noter('parametres', 'suppression', "Promotion supprimée : $promotion->code");
         });
 
         return response()->noContent();

@@ -2,7 +2,7 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
-use App\Models\{AnneeAcademique, Frais, Repartition};
+use App\Models\{AnneeAcademique, Frais, Journal, Repartition};
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
@@ -34,6 +34,7 @@ class AnneeController extends Controller
                 Frais::create(['annee_academique_id' => $annee->id, 'promotion_id' => $f->promotion_id,
                     'type' => $f->type, 'montant' => $f->montant]);
             }
+            Journal::noter('parametres', 'ajout', "Année créée : $annee->libelle");
             return $annee;
         });
 
@@ -47,7 +48,10 @@ class AnneeController extends Controller
 
         DB::transaction(function () use ($d, $annee) {
             $this->verifierVide($annee, 'elle ne peut plus être modifiée.');
+            $avant = $annee->libelle;
             $annee->update($d);
+            Journal::noter('parametres', 'modification', "Année modifiée : $annee->libelle",
+                Journal::comparer(['a' => $avant], ['a' => $annee->libelle], ['a' => 'Année']));
         });
 
         return $annee;
@@ -59,6 +63,7 @@ class AnneeController extends Controller
         DB::transaction(function () use ($annee) {
             AnneeAcademique::whereKeyNot($annee->id)->update(['active' => false]);
             $annee->update(['active' => true]);
+            Journal::noter('parametres', 'modification', "Année activée : $annee->libelle");
         });
 
         return $annee;
@@ -71,6 +76,7 @@ class AnneeController extends Controller
             abort_if($annee->refresh()->active, 422, 'C’est l’année active : activez une autre année avant de la supprimer.');
             Frais::where('annee_academique_id', $annee->id)->delete();
             $annee->delete();
+            Journal::noter('parametres', 'suppression', "Année supprimée : $annee->libelle");
         });
 
         return response()->noContent();

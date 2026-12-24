@@ -1,7 +1,7 @@
 <?php
 namespace App\Services;
 
-use App\Models\{Etudiant, Frais, Repartition};
+use App\Models\{AnneeAcademique, Etudiant, Frais, Journal, Promotion, Repartition};
 
 class PaiementService
 {
@@ -59,10 +59,19 @@ class PaiementService
     /** Change les montants d'une promotion pour une année, puis refait les soldes de ses étudiants. */
     public function fixerMontants(int $anneeId, int $promotionId, array $montants): void
     {
+        $avant = Frais::where('annee_academique_id', $anneeId)->where('promotion_id', $promotionId)
+            ->pluck('montant', 'type')->map(fn ($m) => (float) $m)->all();
         foreach ($montants as $type => $montant) {
             Frais::updateOrCreate(
                 ['annee_academique_id' => $anneeId, 'promotion_id' => $promotionId, 'type' => $type],
                 ['montant' => $montant]);
+        }
+
+        $changements = Journal::comparer($avant, array_map(floatval(...), $montants), ['inscription' => 'Inscription',
+            'reinscription' => 'Réinscription', 'tranche1' => '1re tranche', 'tranche2' => '2e tranche']);
+        if ($changements) {
+            Journal::noter('parametres', 'modification', 'Montants modifiés : '.Promotion::find($promotionId)->code
+                .', '.AnneeAcademique::find($anneeId)->libelle, $changements);
         }
 
         Etudiant::whereHas('inscriptions', fn ($q) => $q

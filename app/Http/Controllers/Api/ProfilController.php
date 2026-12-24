@@ -2,6 +2,7 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Models\Journal;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\{DB, Storage};
 use Illuminate\Validation\Rule;
@@ -32,7 +33,12 @@ class ProfilController extends Controller
             $r->validate(['password' => 'required|current_password:sanctum'],
                 ['password.*' => 'Pour changer l’e-mail, entrez votre mot de passe actuel.']);
         }
+        $avant = $user->only('name', 'email');
         $user->update($d);
+        $changements = Journal::comparer($avant, $user->only('name', 'email'), ['name' => 'Nom', 'email' => 'E-mail']);
+        if ($changements) {
+            Journal::noter('comptes', 'modification', 'Profil modifié par son propriétaire', $changements);
+        }
 
         return $user->load('role');
     }
@@ -52,6 +58,7 @@ class ProfilController extends Controller
         // Les autres appareils sont déconnectés, celui-ci reste ouvert
         DB::transaction(function () use ($d, $r) {
             $r->user()->update(['password' => $d['password']]);
+            Journal::noter('comptes', 'modification', 'Mot de passe changé par son propriétaire');
             $r->user()->tokens()->whereKeyNot($r->user()->currentAccessToken()->getKey())->delete();
         });
 
@@ -69,6 +76,7 @@ class ProfilController extends Controller
         if ($ancienne) {
             Storage::disk('local')->delete($ancienne);
         }
+        Journal::noter('comptes', 'modification', 'Photo du profil changée');
 
         return $user->load('role');
     }

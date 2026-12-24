@@ -1,6 +1,6 @@
 <?php
 
-use App\Http\Controllers\Api\{AdminController, AnneeController, AuthController, BordereauController, CarteController, EtudiantController, FraisController, OtpController, PaiementController, ProfilController, PromotionController, RoleController, TableauDeBordController, UtilisateurController};
+use App\Http\Controllers\Api\{AdminController, AnneeController, AuthController, BordereauController, CarteController, EtudiantController, FraisController, JournalController, OtpController, PaiementController, ProfilController, PromotionController, RoleController, TableauDeBordController, UtilisateurController};
 use App\Http\Middleware\{Otp, Permission};
 use Illuminate\Support\Facades\Route;
 
@@ -54,6 +54,8 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::post('etudiants/{etudiant}/pin', [CarteController::class, 'pin']);
         Route::get('etudiants/{etudiant}/carte.pdf', [CarteController::class, 'pdf']);
     });
+
+    Route::middleware(Permission::class.':historique.voir')->get('journal', [JournalController::class, 'index']);
 
     Route::middleware(Permission::class.':parametres.gerer,utilisateurs.gerer')->group(function () {
         Route::get('otp', [OtpController::class, 'etat']);

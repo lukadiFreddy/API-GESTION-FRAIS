@@ -2,7 +2,7 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
-use App\Models\{Paiement, Role, User};
+use App\Models\{Journal, Paiement, Role, User};
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\{DB, Storage};
 use Illuminate\Validation\Rule;
@@ -33,7 +33,14 @@ class UtilisateurController extends Controller
         ], self::MESSAGES);
         $this->verifierRole($r, Role::find($d['role_id']));
 
-        return response()->json(User::create($d)->refresh()->load('role'), 201);
+        $utilisateur = DB::transaction(function () use ($d) {
+            $utilisateur = User::create($d)->refresh()->load('role');
+            Journal::noter('comptes', 'ajout', "Compte créé : {$this->resume($utilisateur)}");
+
+            return $utilisateur;
+        });
+
+        return response()->json($utilisateur, 201);
     }
 
     public function update(Request $r, User $utilisateur)
@@ -59,7 +66,17 @@ class UtilisateurController extends Controller
         }
 
         DB::transaction(function () use ($d, $r, $utilisateur) {
+            $avant = $this->lisible($utilisateur);
             $utilisateur->update($d);
+            $utilisateur->load('role');
+            $changements = Journal::comparer($avant, $this->lisible($utilisateur),
+                ['name' => 'Nom', 'email' => 'E-mail', 'role' => 'Rôle', 'actif' => 'Actif']);
+            if (isset($d['password'])) {
+                $changements[] = ['champ' => 'Mot de passe', 'avant' => '', 'apres' => 'Changé'];
+            }
+            if ($changements) {
+                Journal::noter('comptes', 'modification', "Compte modifié : {$this->resume($utilisateur)}", $changements);
+            }
             // Un compte désactivé ou un mot de passe changé ferme les sessions ouvertes, sauf celle en cours
             if (! $utilisateur->actif || isset($d['password'])) {
                 $utilisateur->tokens()
@@ -83,6 +100,7 @@ class UtilisateurController extends Controller
                 'Ce compte a enregistré des paiements : désactivez-le au lieu de le supprimer.');
             $utilisateur->tokens()->delete();
             $utilisateur->delete();
+            Journal::noter('comptes', 'suppression', "Compte supprimé : {$this->resume($utilisateur)}");
         });
         if ($utilisateur->photo) {
             Storage::disk('local')->delete($utilisateur->photo);
@@ -97,8 +115,19 @@ class UtilisateurController extends Controller
         $this->verifierRole($r, $utilisateur->role);
         abort_if($utilisateur->is($r->user()), 422, 'Pour votre compte, utilisez « Changer de téléphone ».');
         $utilisateur->oublierTelephone();
+        Journal::noter('comptes', 'modification', "Code OTP réinitialisé : {$this->resume($utilisateur)}");
 
         return response()->noContent();
+    }
+
+    private function resume(User $utilisateur): string
+    {
+        return "$utilisateur->name ($utilisateur->email), {$utilisateur->role->nom}";
+    }
+
+    private function lisible(User $utilisateur): array
+    {
+        return ['role' => $utilisateur->role->nom] + $utilisateur->only('name', 'email', 'actif');
     }
 
     private function verifierRole(Request $r, Role $role): void
