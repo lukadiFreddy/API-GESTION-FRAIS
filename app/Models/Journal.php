@@ -8,7 +8,7 @@ class Journal extends Model
 {
     public const UPDATED_AT = null;
     public const MODULES = ['etudiants', 'paiements', 'cartes', 'parametres', 'comptes', 'messages', 'connexions'];
-    public const ACTIONS = ['ajout', 'modification', 'suppression', 'annulation', 'connexion'];
+    public const ACTIONS = ['ajout', 'modification', 'suppression', 'annulation', 'verification', 'connexion'];
 
     protected $table = 'journal';
     protected $guarded = [];

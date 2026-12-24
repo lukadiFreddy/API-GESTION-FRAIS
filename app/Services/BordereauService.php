@@ -60,7 +60,7 @@ class BordereauService
     }
 
     /** 1.250,50 et 1 250.50 deviennent 1250.5 ; 1.250 devient 1250. */
-    private function nombre(?string $valeur): ?float
+    public function nombre(?string $valeur): ?float
     {
         if ($valeur === null) {
             return null;

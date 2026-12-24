@@ -1,6 +1,6 @@
 <?php
 
-use App\Http\Controllers\Api\{AdminController, AnneeController, AuthController, BordereauController, CarteController, EtudiantController, FraisController, JournalController, MessageController, OtpController, PaiementController, ProfilController, PromotionController, RoleController, TableauDeBordController, UtilisateurController};
+use App\Http\Controllers\Api\{AdminController, AnneeController, AuthController, BordereauController, CarteController, EtudiantController, FraisController, JournalController, MessageController, OtpController, PaiementController, ProfilController, PromotionController, ReleveController, RoleController, TableauDeBordController, UtilisateurController};
 use App\Http\Middleware\{Otp, Permission};
 use Illuminate\Support\Facades\Route;
 
@@ -54,6 +54,8 @@ Route::middleware('auth:sanctum')->group(function () {
     });
     Route::middleware(Permission::class.':paiements.annuler')
         ->post('paiements/{paiement}/annuler', [PaiementController::class, 'annuler']);
+    Route::middleware([Permission::class.':paiements.verifier', 'throttle:20,1,releve'])
+        ->post('releves/verifier', [ReleveController::class, 'verifier']);
 
     Route::middleware(Permission::class.':cartes.voir')
         ->get('tableau-de-bord/cartes', [TableauDeBordController::class, 'cartes']);

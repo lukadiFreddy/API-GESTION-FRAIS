@@ -16,6 +16,7 @@ class Role extends Model
             'paiements.voir' => 'Voir l’historique et les montants reçus',
             'paiements.enregistrer' => 'Enregistrer un paiement et scanner un bordereau',
             'paiements.annuler' => 'Annuler un paiement',
+            'paiements.verifier' => 'Vérifier les paiements avec le relevé de la banque',
         ],
         'Cartes' => [
             'cartes.voir' => 'Voir la situation des cartes',
