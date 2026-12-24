@@ -2,7 +2,7 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
-use App\Models\{AnneeAcademique, Frais, Inscription, Paiement, Promotion, Repartition};
+use App\Models\{AnneeAcademique, Carte, Etudiant, Frais, Inscription, Paiement, Promotion, Repartition};
 
 class TableauDeBordController extends Controller
 {
@@ -10,20 +10,8 @@ class TableauDeBordController extends Controller
     public function etudiants()
     {
         $annee = AnneeAcademique::where('active', true)->firstOrFail();
-        $dus = Frais::where('annee_academique_id', $annee->id)->get()
-            ->mapWithKeys(fn ($f) => ["$f->promotion_id-$f->type" => (float) $f->montant]);
-
-        $inscriptions = Inscription::where('annee_academique_id', $annee->id)
-            ->with('etudiant:id,matricule,nom,postnom,prenom,sexe')
-            ->withSum(['repartitions as entree_payee' => fn ($q) => $q
-                ->whereIn('type', ['inscription', 'reinscription'])], 'montant')
-            ->orderByDesc('id')->get();
-
-        // Même règle que pour la carte : l'inscription ou la réinscription est entièrement payée
-        $enRegle = $inscriptions->filter(function ($i) use ($dus) {
-            $du = $dus[$i->promotion_id.'-'.($i->statut === 'nouveau' ? 'inscription' : 'reinscription')] ?? 0;
-            return $du > 0 && (float) $i->entree_payee >= $du;
-        });
+        $inscriptions = $this->inscriptions($annee);
+        $enRegle = $inscriptions->where('en_regle', true);
 
         $promotions = Promotion::orderBy('code')->get();
         $codes = $promotions->pluck('code', 'id');
@@ -37,13 +25,13 @@ class TableauDeBordController extends Controller
             'femmes' => $inscriptions->where('etudiant.sexe', 'F')->count(),
             'hommes' => $inscriptions->where('etudiant.sexe', 'M')->count(),
             'en_regle' => $enRegle->count(),
-            // Une promotion désactivée n'apparaît que si elle a encore des étudiants cette année
+            // Une promotion retirée n'apparaît que si elle a encore des étudiants cette année
             'promotions' => $promotions->filter(fn ($p) => $p->active || $parPromotion->has($p->id))
                 ->map(fn ($p) => ['code' => $p->code, 'total' => $parPromotion[$p->id] ?? 0])->values(),
             'derniers' => $inscriptions->take(5)->map(fn ($i) => [
                 'id' => $i->etudiant->id,
                 'matricule' => $i->etudiant->matricule,
-                'nom' => trim("{$i->etudiant->nom} {$i->etudiant->postnom} {$i->etudiant->prenom}"),
+                'nom' => $this->nom($i->etudiant),
                 'promotion' => $codes[$i->promotion_id],
                 'date' => $i->created_at,
             ])->values(),
@@ -100,11 +88,73 @@ class TableauDeBordController extends Controller
                 ->orderByDesc('id')->limit(5)->get()->map(fn ($p) => [
                     'id' => $p->id,
                     'etudiant_id' => $p->etudiant_id,
-                    'nom' => trim("{$p->etudiant->nom} {$p->etudiant->postnom} {$p->etudiant->prenom}"),
+                    'nom' => $this->nom($p->etudiant),
                     'numero_bordereau' => $p->numero_bordereau,
                     'montant' => (float) $p->montant,
                     'date' => $p->date_operation,
                 ]),
         ];
+    }
+
+    /** Cartes délivrées et étudiants qui attendent la leur, pour l'année active. */
+    public function cartes()
+    {
+        $annee = AnneeAcademique::where('active', true)->firstOrFail();
+        $inscriptions = $this->inscriptions($annee);
+        $codes = Promotion::orderBy('code')->pluck('code', 'id');
+        $cartes = Carte::where('active', true)->whereIn('etudiant_id', $inscriptions->pluck('etudiant_id'))
+            ->orderByDesc('id')->get();
+
+        $avecCarte = $inscriptions->whereIn('etudiant_id', $cartes->pluck('etudiant_id'));
+        $sansCarte = $inscriptions->whereNotIn('etudiant_id', $cartes->pluck('etudiant_id'));
+        $aDelivrer = $sansCarte->where('en_regle', true);
+        $parEtudiant = $inscriptions->keyBy('etudiant_id');
+
+        $ligne = fn ($i) => [
+            'id' => $i->etudiant_id,
+            'matricule' => $i->etudiant->matricule,
+            'nom' => $this->nom($i->etudiant),
+            'promotion' => $codes[$i->promotion_id],
+        ];
+
+        return [
+            'annee' => $annee->libelle,
+            'total' => $inscriptions->count(),
+            'delivrees' => $avecCarte->count(),
+            'a_delivrer' => $aDelivrer->count(),
+            'non_autorisees' => $sansCarte->where('en_regle', false)->count(),
+            'promotions' => $codes->filter(fn ($code, $id) => $inscriptions->contains('promotion_id', $id))
+                ->map(fn ($code, $id) => [
+                    'code' => $code,
+                    'delivrees' => $avecCarte->where('promotion_id', $id)->count(),
+                    'total' => $inscriptions->where('promotion_id', $id)->count(),
+                ])->values(),
+            // Les premiers inscrits attendent depuis le plus longtemps
+            'attente' => $aDelivrer->reverse()->take(8)->map($ligne)->values(),
+            'dernieres' => $cartes->take(5)->map(fn ($c) => $ligne($parEtudiant[$c->etudiant_id])
+                + ['date' => $c->created_at])->values(),
+        ];
+    }
+
+    /** Inscriptions de l'année, les plus récentes d'abord, avec en_regle : même règle que pour la carte. */
+    private function inscriptions(AnneeAcademique $annee)
+    {
+        $dus = Frais::where('annee_academique_id', $annee->id)->get()
+            ->mapWithKeys(fn ($f) => ["$f->promotion_id-$f->type" => (float) $f->montant]);
+
+        return Inscription::where('annee_academique_id', $annee->id)
+            ->with('etudiant:id,matricule,nom,postnom,prenom,sexe')
+            ->withSum(['repartitions as entree_payee' => fn ($q) => $q
+                ->whereIn('type', ['inscription', 'reinscription'])], 'montant')
+            ->orderByDesc('id')->get()
+            ->each(function ($i) use ($dus) {
+                $du = $dus[$i->promotion_id.'-'.($i->statut === 'nouveau' ? 'inscription' : 'reinscription')] ?? 0;
+                $i->en_regle = $du > 0 && (float) $i->entree_payee >= $du;
+            });
+    }
+
+    private function nom(Etudiant $e): string
+    {
+        return implode(' ', array_filter([$e->nom, $e->postnom, $e->prenom]));
     }
 }

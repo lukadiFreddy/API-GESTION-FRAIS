@@ -1,6 +1,6 @@
 <?php
 
-use App\Http\Controllers\Api\{AdminController, AuthController, BordereauController, CarteController, EtudiantController, OtpController, PaiementController, PromotionController, TableauDeBordController, UtilisateurController};
+use App\Http\Controllers\Api\{AdminController, AuthController, BordereauController, CarteController, EtudiantController, OtpController, PaiementController, ProfilController, PromotionController, TableauDeBordController, UtilisateurController};
 use App\Http\Middleware\{Admin, Otp};
 use Illuminate\Support\Facades\Route;
 
@@ -11,9 +11,17 @@ Route::post('cartes/{jeton}', [CarteController::class, 'consulter'])->whereUuid(
 
 Route::middleware('auth:sanctum')->group(function () {
     Route::post('logout', [AuthController::class, 'logout']);
+
+    // Mon compte
+    Route::put('profil', [ProfilController::class, 'update'])->middleware('throttle:10,1,profil');
+    Route::put('profil/mot-de-passe', [ProfilController::class, 'motDePasse'])->middleware('throttle:10,1,profil');
+    Route::get('profil/photo', [ProfilController::class, 'voirPhoto']);
+    Route::post('profil/photo', [ProfilController::class, 'photo']);
+
     Route::get('referentiels', [AdminController::class, 'referentiels']);
     Route::get('tableau-de-bord/etudiants', [TableauDeBordController::class, 'etudiants']);
     Route::get('tableau-de-bord/paiements', [TableauDeBordController::class, 'paiements']);
+    Route::get('tableau-de-bord/cartes', [TableauDeBordController::class, 'cartes']);
 
     Route::apiResource('etudiants', EtudiantController::class)->except('destroy');
     Route::post('etudiants/{etudiant}/inscriptions', [EtudiantController::class, 'inscrire']);

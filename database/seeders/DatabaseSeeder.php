@@ -10,10 +10,13 @@ class DatabaseSeeder extends Seeder
 {
     public function run(): void
     {
-        DB::table('users')->updateOrInsert(
-            ['email' => 'admin@gestion-frais.test'],
-            ['name' => 'Administrateur', 'password' => Hash::make('Admin@2026'), 'role' => 'admin']
-        );
+        // Premier compte, seulement si la base n'en a aucun : à remplacer ensuite dans la page Profil
+        if (! DB::table('users')->exists()) {
+            DB::table('users')->insert([
+                'name' => 'Administrateur', 'email' => 'admin@gestion-frais.test',
+                'password' => Hash::make('Admin@2026'), 'role' => 'admin',
+            ]);
+        }
 
         DB::table('annees_academiques')->updateOrInsert(
             ['libelle' => '2026-2027'], ['active' => true]
