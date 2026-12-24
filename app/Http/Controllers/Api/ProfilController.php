@@ -9,6 +9,12 @@ use Illuminate\Validation\Rule;
 /** Chacun gère son propre compte : nom, e-mail, mot de passe et photo. */
 class ProfilController extends Controller
 {
+    /** Mon compte et mes permissions actuelles. */
+    public function show(Request $r)
+    {
+        return $r->user()->load('role');
+    }
+
     public function update(Request $r)
     {
         $user = $r->user();
@@ -28,7 +34,7 @@ class ProfilController extends Controller
         }
         $user->update($d);
 
-        return $user;
+        return $user->load('role');
     }
 
     public function motDePasse(Request $r)
@@ -64,7 +70,7 @@ class ProfilController extends Controller
             Storage::disk('local')->delete($ancienne);
         }
 
-        return $user;
+        return $user->load('role');
     }
 
     public function voirPhoto(Request $r)

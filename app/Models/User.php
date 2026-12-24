@@ -9,7 +9,22 @@ class User extends Authenticatable
 {
     use HasApiTokens, Notifiable;
 
-    protected $fillable = ['name', 'email', 'password', 'role', 'actif'];
+    protected $fillable = ['name', 'email', 'password', 'role_id', 'actif'];
     protected $hidden = ['password', 'remember_token', 'otp_secret', 'otp_dernier'];
     protected $casts = ['password' => 'hashed', 'actif' => 'boolean', 'otp_secret' => 'encrypted', 'otp_actif' => 'boolean'];
+
+    public function role() { return $this->belongsTo(Role::class); }
+
+    /** Vrai si le rôle a au moins une de ces permissions. */
+    public function peut(string ...$permissions): bool
+    {
+        return (bool) array_intersect($permissions, $this->role->permissions);
+    }
+
+    /** On ne touche pas à un rôle plus fort que le sien : personne ne peut se donner plus de droits. */
+    public function domine(Role $role): bool
+    {
+        return $this->role->acces_total
+            || (! $role->acces_total && ! array_diff($role->permissions, $this->role->permissions));
+    }
 }

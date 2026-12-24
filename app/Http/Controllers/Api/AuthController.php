@@ -15,7 +15,7 @@ class AuthController extends Controller
         abort_unless($user && Hash::check($d['password'], $user->password), 401, 'Identifiants incorrects.');
         abort_unless($user->actif, 403, 'Ce compte est désactivé.');
 
-        return ['token' => $user->createToken('web')->plainTextToken, 'user' => $user];
+        return ['token' => $user->createToken('web')->plainTextToken, 'user' => $user->load('role')];
     }
 
     public function logout(Request $r)

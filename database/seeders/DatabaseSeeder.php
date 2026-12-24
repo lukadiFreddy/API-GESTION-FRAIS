@@ -14,7 +14,8 @@ class DatabaseSeeder extends Seeder
         if (! DB::table('users')->exists()) {
             DB::table('users')->insert([
                 'name' => 'Administrateur', 'email' => 'admin@gestion-frais.test',
-                'password' => Hash::make('Admin@2026'), 'role' => 'admin',
+                'password' => Hash::make('Admin@2026'), 
+                'role_id' => DB::table('roles')->where('acces_total', true)->value('id'),
             ]);
         }
 
